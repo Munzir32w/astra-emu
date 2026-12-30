@@ -1,0 +1,32 @@
+name: easyrpg-uji
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      BUILD_LIBLCF: '1'
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool pkg-config meson ninja-build cmake gperf
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17' }
+      - run: |
+          git clone https://github.com/EasyRPG/buildscripts bs && git -C bs checkout 5b0a7bc
+          git clone https://github.com/EasyRPG/Player player && git -C player checkout 4982236
+      - id: tc
+        uses: actions/cache/restore@v5
+        with: { path: bs/android, key: easyrpg-tc-5b0a7bc }
+      - if: steps.tc.outputs.cache-hit != 'true'
+        working-directory: bs/android
+        run: ./1_download_library.sh && ./2_build_toolchain.sh && ./3_cleanup.sh
+      - if: steps.tc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with: { path: bs/android, key: easyrpg-tc-5b0a7bc }
+      - working-directory: player/builds/android
+        run: EASYRPG_BUILDSCRIPTS="$GITHUB_WORKSPACE/bs" ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v6
+        with:
+          name: easyrpg-apk
+          path: player/builds/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
