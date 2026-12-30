@@ -14,25 +14,30 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v5
-        with: { gradle-version: '8.9' }
+        with: { gradle-version: '9.8.2' }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf autoconf-archive automake autotools-dev libtool pkg-config ninja-build cmake gperf gawk patch perl libpulse-dev
+          sudo pip3 install --break-system-packages meson
+          rustup toolchain install 1.101.0 --profile minimal -c clippy
       - name: Siapkan kunci
         env:
           KS: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           test -n "$KS" || { echo "Secret KEYSTORE_BASE64 belum diisi"; exit 1; }
           echo "$KS" | base64 -d > "$RUNNER_TEMP/astra.p12"
-      - name: Uji Rust
-        working-directory: build/astra-emu/native/rust
-        run: |
-          rustup toolchain install 1.101.0 --profile minimal -c clippy
-          cargo +1.101.0 test
-          cargo +1.101.0 clippy --all-targets -- -D warnings
-      - name: Tes dan bangun APK
-        working-directory: build/astra-emu
-        env:
+      - id: tc
+        uses: actions/cache/restore@v5
+        with: { path: bs/android, key: easyrpg-tc-5b0a7bc }
+      - if: steps.tc.outputs.cache-hit != 'true'
+        run: bash build/astra-emu/scripts/build.sh toolchain
+      - if: steps.tc.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with: { path: bs/android, key: easyrpg-tc-5b0a7bc }
+      - env:
           KEYSTORE_FILE: ${{ runner.temp }}/astra.p12
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: gradle :app:android:testDebugUnitTest :app:android:assembleDebug
+        run: bash build/astra-emu/scripts/build.sh apk
       - uses: actions/upload-artifact@v6
         with:
           name: astra-emu-apk
