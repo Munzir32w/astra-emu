@@ -8,7 +8,10 @@ jobs:
     env:
       BUILD_LIBLCF: '1'
     steps:
-      - run: sudo apt-get update && sudo apt-get install -y autoconf automake libtool pkg-config meson ninja-build cmake gperf
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf autoconf-archive automake autotools-dev libtool pkg-config ninja-build cmake gperf gawk patch perl libpulse-dev
+          sudo pip3 install --break-system-packages meson
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '17' }
       - run: |
@@ -19,7 +22,12 @@ jobs:
         with: { path: bs/android, key: easyrpg-tc-5b0a7bc }
       - if: steps.tc.outputs.cache-hit != 'true'
         working-directory: bs/android
-        run: ./1_download_library.sh && ./2_build_toolchain.sh && ./3_cleanup.sh
+        run: |
+          set -o pipefail
+          { ./1_download_library.sh && ./2_build_toolchain.sh && ./3_cleanup.sh; } 2>&1 | tee "$GITHUB_WORKSPACE/build.log" || {
+            echo "::error::$(tail -n 30 "$GITHUB_WORKSPACE/build.log" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          }
       - if: steps.tc.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with: { path: bs/android, key: easyrpg-tc-5b0a7bc }
